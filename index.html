@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ParkSmart | Live Demo</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+main{max-width:1000px;margin:auto;padding:20px}
+h1{margin:4px 0}.sub{color:#94a3b8;margin-bottom:18px}
+.card{background:#1e293b;border-radius:14px;padding:16px;margin:14px 0}
+input,select,button{font-size:16px;padding:10px;border-radius:9px;border:1px solid #475569}
+input,select{background:#0f172a;color:#e2e8f0}
+button{background:#2563eb;color:#fff;border:0;cursor:pointer;margin:4px 4px 4px 0}
+button.alt{background:#334155}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:10px}
+.slot{border-radius:11px;padding:12px;text-align:center;background:#14532d;cursor:pointer;min-height:58px}
+.slot.full{background:#7f1d1d}
+.slot b{display:block;font-size:18px}.slot span{font-size:13px;color:#cbd5e1}
+#msg{min-height:22px;color:#93c5fd}
+li{margin:4px 0}.stats{display:flex;gap:22px;flex-wrap:wrap}
+</style></head><body><main>
+<h1>ParkSmart — Live Demo</h1>
+<div class="sub">Concurrent smart parking simulator &middot; Bike &#8377;10/hr (6 slots) &middot; Car &#8377;30/hr (8) &middot; Truck &#8377;50/hr (2)</div>
+<div class="card">
+<input id="plate" placeholder="TN33AB1234" autocomplete="off">
+<select id="type"><option>CAR</option><option>BIKE</option><option>TRUCK</option></select>
+<button onclick="enter()">Enter (Gate A/B)</button>
+<button class="alt" onclick="rush()">Simulate rush</button>
+<div id="msg"></div>
+</div>
+<div class="card"><div class="stats">
+<div>Revenue: <b id="revenue">&#8377;0</b></div>
+<div>Completed exits: <b id="completed">0</b></div>
+<div>Waiting: <b id="waitingCount">0</b></div>
+</div></div>
+<div class="card"><h3>Slots (tap an occupied slot to exit)</h3><div class="slots" id="slots"></div></div>
+<div class="card">
+<input id="exitPlate" placeholder="Plate to exit" autocomplete="off">
+<input id="minutes" type="number" min="0" placeholder="Demo minutes (optional)">
+<button onclick="exitCar()">Calculate fee &amp; exit</button>
+<button class="alt" onclick="cancelWaiting()">Cancel waiting</button>
+</div>
+<div class="card"><h3>Waiting queue</h3><ul id="queue"></ul></div>
+<div class="card"><h3>Gate activity</h3><ul id="events"></ul></div>
+<script>
+const RATES={BIKE:10,CAR:30,TRUCK:50};
+const slots=[];
+for(let i=1;i<=6;i++)slots.push({id:'B'+i,type:'BIKE',number:null,at:null});
+for(let i=1;i<=8;i++)slots.push({id:'C'+i,type:'CAR',number:null,at:null});
+for(let i=1;i<=2;i++)slots.push({id:'T'+i,type:'TRUCK',number:null,at:null});
+let waiting=[],events=[],revenue=0,completed=0;
+const $=id=>document.getElementById(id);
+const val=id=>$(id).value.trim();
+function log(m){events.unshift(new Date().toLocaleTimeString()+'  '+m);events=events.slice(0,100);}
+function normalize(p){return (p||'').trim().toUpperCase().replace(/[\s-]/g,'');}
+function valid(p){return /^[A-Z0-9]{4,12}$/.test(p)&&/[A-Z]/.test(p)&&/[0-9]/.test(p);}
+function say(m){$('msg').textContent=m;}
+function enterPlate(raw,type,quiet){
+  const n=normalize(raw);
+  if(!valid(n)){const m='Use 4-12 letters/digits, including both (e.g. TN33AB1234).';log('Rejected: '+m);if(!quiet)say(m);return false;}
+  if(slots.some(s=>s.number===n)||waiting.some(w=>w.number===n)){
+    const m=n+' is already parked or waiting.';log('Rejected: '+m);if(!quiet)say(m);return false;}
+  const slot=slots.find(s=>s.type===type&&!s.number);
+  if(!slot){waiting.push({number:n,type});log(n+' joined the '+type+' waiting queue.');
+    if(!quiet)say('No '+type+' slot available. Added to queue.');return true;}
+  slot.number=n;slot.at=Date.now();log(n+' parked in '+slot.id+'.');
+  if(!quiet)say(n+' allocated to '+slot.id+'.');return true;
+}
+function enter(){enterPlate(val('plate'),val('type'));render();}
+function rush(){for(let i=1;i<=12;i++)enterPlate('TN33RUSH'+String(i).padStart(2,'0'),'CAR',true);
+  say('Rush simulated: 12 cars submitted via Gate A and Gate B.');render();}
+function exitCar(){
+  const n=normalize(val('exitPlate'));const slot=slots.find(s=>s.number===n);
+  if(!slot){say(n+' is not currently parked.');log('Rejected: '+n+' is not currently parked.');render();return;}
+  const demo=val('minutes');
+  let minutes=demo!==''?parseInt(demo,10):Math.max(0,Math.ceil((Date.now()-slot.at)/60000));
+  if(isNaN(minutes)||minutes<0){say('Demo minutes must be 0 or more.');return;}
+  const fee=Math.max(1,Math.ceil(minutes/60))*RATES[slot.type];
+  const id=slot.id,type=slot.type;slot.number=null;slot.at=null;
+  revenue+=fee;completed++;log(n+' exited '+id+'. Fee: Rs. '+fee);
+  say(n+' exited '+id+'. '+minutes+' min, fee \u20B9'+fee+'.');
+  const idx=waiting.findIndex(w=>w.type===type);
+  if(idx>=0){const next=waiting.splice(idx,1)[0];slot.number=next.number;slot.at=Date.now();
+    log(next.number+' parked in '+id+'.');log('Waiting vehicle '+next.number+' automatically promoted.');}
+  render();
+}
+function cancelWaiting(){
+  const n=normalize(val('exitPlate')||val('plate'));
+  const idx=waiting.findIndex(w=>w.number===n);
+  if(idx<0){say(n+' is not in the waiting queue.');render();return;}
+  waiting.splice(idx,1);log(n+' removed from waiting queue.');say(n+' removed from waiting queue.');render();
+}
+function pick(n){if(n)$('exitPlate').value=n;}
+function render(){
+  $('revenue').textContent='\u20B9'+revenue;
+  $('completed').textContent=completed;
+  $('waitingCount').textContent=waiting.length;
+  $('slots').innerHTML=slots.map(s=>
+    '<div class="slot '+(s.number?'full':'')+'" onclick="pick(\''+(s.number||'')+'\')"><b>'+s.id+
+    '</b><span>'+s.type+'<br>'+(s.number||'Free')+'</span></div>').join('');
+  $('queue').innerHTML=waiting.map(w=>'<li>'+w.number+' ('+w.type+')</li>').join('')||'<li>Empty</li>';
+  $('events').innerHTML=events.slice(0,20).map(e=>'<li>'+e+'</li>').join('');
+}
+log('Parking control online. Two entry gates and one exit gate ready.');
+render();
+</script></main></body></html>
