@@ -1,0 +1,17 @@
+PASS: 16 slots created
+PASS: simultaneous duplicate registrations rejected exactly once
+PASS: car capacity not exceeded
+PASS: overflow queued
+PASS: 61-minute car fee billed as two hours
+PASS: first waiting car automatically promoted
+PASS: waiting request cancelled
+PASS: minimum one-hour bike fee
+PASS: session revenue calculated
+PASS: CSV header and receipts written
+PASS: invalid registration rejected
+PASS: unknown vehicle cannot exit
+PASS: two gates race for the final car slot
+PASS: atomic allocation prevents double booking
+PASS: truck rate and type-specific capacity
+PASS: Swing panel constructs and refreshes headlessly
+All tests passed.
